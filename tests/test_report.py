@@ -17,7 +17,7 @@ def test_report_contains_application_information():
 
     assert "# STRIDE Threat Model Report: Banking API" in report
     assert "GCP" in report
-    assert "Threats identified:** 2" in report
+    assert "Total threats identified:** 2" in report
 
 
 def test_report_contains_risk_information():
@@ -31,7 +31,7 @@ def test_report_contains_risk_information():
     report = generate_report(architecture, findings)
 
     assert "Risk Score" in report
-    assert "Medium" in report
+    assert "High" in report and "Critical" in report
     assert "Countermeasures" in report
 
 

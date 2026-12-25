@@ -15,8 +15,8 @@ def test_analyzer_returns_risk_scores():
 
     for result in results:
         assert "risk" in result
-        assert result["risk"]["score"] == 9
-        assert result["risk"]["level"] == "Medium"
+        assert result["risk"]["score"] == result["risk"]["likelihood"] * result["risk"]["impact"]
+        assert result["risk"]["level"] in {"High", "Critical"}
 
 
 def test_analyzer_rejects_unknown_component():

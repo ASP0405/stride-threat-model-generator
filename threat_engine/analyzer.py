@@ -1,6 +1,3 @@
-
-"""Analyze architecture components and load JSON architecture files."""
-
 import json
 from pathlib import Path
 
@@ -9,41 +6,41 @@ from threat_engine.risk import calculate_risk
 
 
 def analyze_components(components):
-    """Identify threats and assign an initial risk assessment."""
+    if not isinstance(components, list):
+        raise ValueError("Components must be provided as a list.")
+
     findings = []
 
     for component in components:
         if component not in STRIDE_KNOWLEDGE_BASE:
-            raise ValueError(f"Unknown architecture component: {component}")
+            raise ValueError(f"Unknown component: {component}")
 
-        for threat in STRIDE_KNOWLEDGE_BASE[component]:
-            likelihood = 3
-            impact = 3
-
-            risk = calculate_risk(likelihood, impact)
+        for threat_data in STRIDE_KNOWLEDGE_BASE[component]:
+            risk = calculate_risk(
+                threat_data["likelihood"],
+                threat_data["impact"]
+            )
 
             findings.append({
                 "component": component,
-                "stride_category": threat["stride_category"],
-                "threat": threat["threat"],
-                "countermeasures": threat["countermeasures"],
+                "stride_category": threat_data["stride_category"],
+                "threat": threat_data["threat"],
+                "countermeasures": threat_data["countermeasures"],
                 "risk": risk,
+                "risk_rationale": threat_data["risk_rationale"]
             })
 
     return findings
 
 
 def load_architecture(file_path):
-    """Load and validate architecture information from a JSON file."""
     path = Path(file_path)
 
     try:
         with path.open("r", encoding="utf-8") as file:
             architecture = json.load(file)
-    except FileNotFoundError:
-        raise FileNotFoundError(f"Architecture file not found: {path}")
     except json.JSONDecodeError as error:
-        raise ValueError(f"Invalid JSON architecture file: {error}") from error
+        raise ValueError(f"Invalid JSON file: {error}") from error
 
     if not isinstance(architecture, dict):
         raise ValueError("Architecture must be a JSON object.")
@@ -54,21 +51,29 @@ def load_architecture(file_path):
         if field not in architecture:
             raise ValueError(f"Missing required field: {field}")
 
-    if not isinstance(architecture["application_name"], str) or not architecture["application_name"].strip():
-        raise ValueError("application_name must be a non-empty string.")
-
-    if not isinstance(architecture["cloud_provider"], str) or not architecture["cloud_provider"].strip():
-        raise ValueError("cloud_provider must be a non-empty string.")
+    for field in ["application_name", "cloud_provider"]:
+        if not isinstance(architecture[field], str) or not architecture[field].strip():
+            raise ValueError(f"{field} must be a non-empty string.")
 
     components = architecture["components"]
 
     if not isinstance(components, list):
-        raise ValueError("components must be a list.")
+        raise ValueError("Components must be a list.")
 
-    if not all(isinstance(component, str) for component in components):
+    if not all(isinstance(item, str) for item in components):
         raise ValueError("Every component must be a string.")
 
-    # Reuse the analyzer to validate component names.
-    analyze_components(components)
+    if len(components) != len(set(components)):
+        raise ValueError("Duplicate components are not allowed.")
+
+    try:
+        analyze_components(components)
+    except ValueError as error:
+        if str(error).startswith("Unknown component:"):
+            component = str(error).split(": ", 1)[1]
+            raise ValueError(
+                f"Unknown architecture component: {component}"
+            ) from error
+        raise
 
     return architecture
