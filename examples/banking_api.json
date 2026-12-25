@@ -1,0 +1,10 @@
+
+{
+  "application_name": "Banking API",
+  "cloud_provider": "GCP",
+  "components": [
+    "public_api",
+    "database_pii",
+    "admin_portal"
+  ]
+}

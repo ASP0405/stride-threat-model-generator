@@ -1,103 +1,89 @@
-import datetime
 
-# 1. A dictionary storing STRIDE rules and countermeasures based on architecture components
-STRIDE_KNOWLEDGE_BASE = {
-    "public_api": [
-        {
-            "category": "Spoofing",
-            "threat": "Unauthorized caller impersonating a legitimate client on public API endpoints.",
-            "countermeasure": "Enforce OAuth 2.0 / OIDC with short-lived JWT tokens and Mutual TLS (mTLS)."
-        },
-        {
-            "category": "Denial of Service (DoS)",
-            "threat": "API flooding or resource exhaustion from unauthenticated traffic.",
-            "countermeasure": "Deploy Cloud Armor / WAF with strict rate-limiting and API Gateway quotas."
-        }
-    ],
-    "database_pii": [
-        {
-            "category": "Information Disclosure",
-            "threat": "Exposure of sensitive customer/PII data at rest or via misconfigured DB access.",
-            "countermeasure": "Enable envelope encryption using Cloud KMS (CMEK), TLS 1.3 in transit, and strict IAM least-privilege roles."
-        },
-        {
-            "category": "Tampering",
-            "threat": "Unauthorized modification of critical transaction or customer records.",
-            "countermeasure": "Enable immutable audit logging, parameterized queries, and database activity monitoring."
-        }
-    ],
-    "cross_border_data": [
-        {
-            "category": "Information Disclosure / Compliance",
-            "threat": "Cross-jurisdictional data leakage violating regional data residency rules.",
-            "countermeasure": "Enforce regional VPC Service Controls, isolated storage buckets/schemas per region, and geo-fenced IAM policies."
-        }
-    ],
-    "admin_portal": [
-        {
-            "category": "Elevation of Privilege",
-            "threat": "Compromised standard user gaining administrative privileges.",
-            "countermeasure": "Enforce phishing-resistant MFA, Just-In-Time (JIT) Privileged Access Management, and strict RBAC."
-        },
-        {
-            "category": "Repudiation",
-            "threat": "Admin denies performing a high-risk configuration or data change.",
-            "countermeasure": "Stream tamper-evident admin audit logs to a centralized SIEM with alerts on privilege changes."
-        }
-    ]
-}
+"""STRIDE Threat Model Generator CLI."""
+
+import argparse
+
+from threat_engine.analyzer import analyze_components, load_architecture
+from threat_engine.report import save_report
+
 
 def ask_yes_no(question):
-    """Helper function to get a simple y/n answer from the user."""
+    """Get a validated yes/no answer."""
     while True:
         answer = input(f"{question} (y/n): ").strip().lower()
-        if answer in ["y", "yes"]:
+
+        if answer in ("y", "yes"):
             return True
-        elif answer in ["n", "no"]:
+        if answer in ("n", "no"):
             return False
+
         print("Please type 'y' for yes or 'n' for no.")
 
-def generate_threat_model():
+
+def get_interactive_architecture():
+    """Collect architecture information interactively."""
+
     print("\n=== Automated STRIDE Threat Model Generator ===\n")
+
     app_name = input("Enter Application Name: ").strip() or "Enterprise-App"
-    cloud_provider = input("Target Cloud (GCP / Azure / AWS / Multi-Cloud): ").strip() or "GCP"
 
-    selected_components = []
-    if ask_yes_no("1. Does the app expose external/public APIs?"):
-        selected_components.append("public_api")
-    if ask_yes_no("2. Does it store sensitive PII or financial data in a database?"):
-        selected_components.append("database_pii")
-    if ask_yes_no("3. Does it handle multi-region / cross-border data segregation?"):
-        selected_components.append("cross_border_data")
-    if ask_yes_no("4. Does it include an internal admin or privileged operations portal?"):
-        selected_components.append("admin_portal")
+    cloud_provider = (
+        input("Target Cloud (GCP / Azure / AWS / Multi-Cloud): ").strip()
+        or "GCP"
+    )
 
-    # Build the Markdown report
-    report_lines = [
-        f"# STRIDE Threat Model Report: {app_name}",
-        f"- **Date Generated:** {datetime.date.today()}",
-        f"- **Target Environment:** {cloud_provider}",
-        f"- **Methodology:** STRIDE Automated Baseline Assessment\n",
-        "## Identified Threats & Recommended Countermeasures\n",
-        "| STRIDE Category | Identified Threat | Recommended Security Countermeasure |",
-        "| :--- | :--- | :--- |"
+    component_questions = [
+        ("public_api", "1. Does the app expose external/public APIs?"),
+        ("database_pii", "2. Does it store sensitive PII or financial data in a database?"),
+        ("cross_border_data", "3. Does it handle multi-region / cross-border data segregation?"),
+        ("admin_portal", "4. Does it include an internal admin or privileged operations portal?"),
     ]
 
-    threat_count = 0
-    for comp in selected_components:
-        for item in STRIDE_KNOWLEDGE_BASE[comp]:
-            report_lines.append(f"| **{item['category']}** | {item['threat']} | {item['countermeasure']} |")
-            threat_count += 1
+    components = []
 
-    if threat_count == 0:
-        report_lines.append("| None | No high-risk external components selected. | Maintain baseline hardening and logging. |")
+    for component, question in component_questions:
+        if ask_yes_no(question):
+            components.append(component)
 
-    output_filename = f"{app_name.lower().replace(' ', '_')}_threat_model.md"
-    with open(output_filename, "w", encoding="utf-8") as file:
-        file.write("\n".join(report_lines))
+    return {
+        "application_name": app_name,
+        "cloud_provider": cloud_provider,
+        "components": components,
+    }
 
-    print(f"\nSuccess! Identified {threat_count} threats.")
-    print(f"Report saved to: {output_filename}\n")
+
+def run_analysis(architecture):
+    """Analyze architecture and generate a report."""
+
+    findings = analyze_components(architecture["components"])
+
+    filename = save_report(architecture, findings)
+
+    print(f"\nSuccess! Identified {len(findings)} threats.")
+    print(f"Report saved to: {filename}\n")
+
+
+def main():
+    """Run the CLI application."""
+
+    parser = argparse.ArgumentParser(
+        description="Automated STRIDE Threat Model Generator"
+    )
+
+    parser.add_argument(
+        "--input",
+        help="Path to a JSON architecture file",
+    )
+
+    args = parser.parse_args()
+
+    if args.input:
+        architecture = load_architecture(args.input)
+    else:
+        architecture = get_interactive_architecture()
+
+    run_analysis(architecture)
+
 
 if __name__ == "__main__":
-    generate_threat_model()
+    main()
