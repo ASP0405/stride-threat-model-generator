@@ -3,7 +3,7 @@ from collections import Counter
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from threat_engine.analyzer import analyze_components
+from threat_engine.analyzer import analyze_architecture
 from threat_engine.report import generate_report
 from threat_engine.rules import STRIDE_KNOWLEDGE_BASE
 
@@ -15,10 +15,17 @@ app = FastAPI(
 )
 
 
+class DataFlowRequest(BaseModel):
+    source: str = Field(min_length=1)
+    target: str = Field(min_length=1)
+    crosses_trust_boundary: bool = False
+
+
 class ArchitectureRequest(BaseModel):
     application_name: str = Field(min_length=1, max_length=100)
     cloud_provider: str = Field(min_length=1, max_length=50)
     components: list[str] = Field(min_length=1)
+    data_flows: list[DataFlowRequest] = Field(default_factory=list)
 
 
 @app.get("/health")
@@ -50,7 +57,7 @@ def get_components():
 
 
 @app.post("/api/v1/analyze")
-def analyze_architecture(request: ArchitectureRequest):
+def analyze_architecture_endpoint(request: ArchitectureRequest):
     if len(request.components) != len(set(request.components)):
         raise HTTPException(
             status_code=422,
@@ -60,7 +67,10 @@ def analyze_architecture(request: ArchitectureRequest):
     architecture = request.model_dump()
 
     try:
-        findings = analyze_components(request.components)
+        findings = analyze_architecture(
+            request.components,
+            [flow.model_dump() for flow in request.data_flows],
+        )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -74,6 +84,10 @@ def analyze_architecture(request: ArchitectureRequest):
         "application_name": architecture["application_name"],
         "cloud_provider": architecture["cloud_provider"],
         "components_analyzed": len(request.components),
+        "data_flows_analyzed": len(request.data_flows),
+        "trust_boundary_crossings": sum(
+            flow.crosses_trust_boundary for flow in request.data_flows
+        ),
         "total_threats": len(findings),
         "risk_summary": {
             "Low": risk_counts.get("Low", 0),

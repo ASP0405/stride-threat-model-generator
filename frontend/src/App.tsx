@@ -120,12 +120,15 @@ const initialNodes: Node<ArchitectureNodeData>[] = [
   },
 ]
 
-const initialEdges: Edge[] = [
+type ArchitectureEdge = Edge<{ crossesTrustBoundary?: boolean }>
+
+const initialEdges: ArchitectureEdge[] = [
   {
     id: 'api-database',
     source: 'public_api',
     target: 'database_pii',
     animated: true,
+    data: { crossesTrustBoundary: false },
     style: { stroke: '#22d3ee', strokeWidth: 2 },
   },
 ]
@@ -137,7 +140,9 @@ type Finding = {
 type AnalysisResult = {
   application_name: string
   cloud_provider: string
-  components_analyzed: string[]
+  components_analyzed: number
+  data_flows_analyzed: number
+  trust_boundary_crossings: number
   total_threats: number
   risk_summary: Record<string, number>
   findings: Finding[]
@@ -160,6 +165,7 @@ function App() {
           {
             ...connection,
             animated: true,
+            data: { crossesTrustBoundary: false },
             style: { stroke: '#22d3ee', strokeWidth: 2 },
           },
           current,
@@ -220,6 +226,11 @@ function App() {
           application_name: applicationName,
           cloud_provider: cloudProvider,
           components: selectedComponents,
+          data_flows: edges.map((edge) => ({
+            source: edge.source,
+            target: edge.target,
+            crosses_trust_boundary: Boolean(edge.data?.crossesTrustBoundary),
+          })),
         }),
       })
 
@@ -286,7 +297,7 @@ function App() {
       <div className="mx-auto max-w-[1500px] space-y-6 p-6">
         <section>
           <p className="text-sm font-semibold uppercase tracking-widest text-cyan-400">
-            Phase 5 · Architecture Designer
+            Phase 6 · Trust Boundary Analysis
           </p>
           <h2 className="mt-2 text-3xl font-bold">Design your system architecture</h2>
           <p className="mt-2 text-slate-400">
@@ -357,7 +368,7 @@ function App() {
             <div>
               <h3 className="font-semibold">System architecture canvas</h3>
               <p className="text-xs text-slate-400">
-                Drag nodes and connect their handles to describe data flows.
+                Drag nodes, connect handles, then click a connection to toggle its trust-boundary status.
               </p>
             </div>
             <button
@@ -380,6 +391,23 @@ function App() {
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
+              onEdgeClick={(_, clickedEdge) => {
+                const crossesBoundary = !Boolean(clickedEdge.data?.crossesTrustBoundary)
+                setEdges((current) => current.map((edge) =>
+                  edge.id === clickedEdge.id
+                    ? {
+                        ...edge,
+                        data: { ...edge.data, crossesTrustBoundary: crossesBoundary },
+                        label: crossesBoundary ? 'Trust boundary' : undefined,
+                        labelStyle: { fill: '#f97316', fontWeight: 600 },
+                        style: {
+                          ...edge.style,
+                          stroke: crossesBoundary ? '#f97316' : '#22d3ee',
+                        },
+                      }
+                    : edge
+                ))
+              }}
               fitView
             >
               <Background color="#263449" gap={22} />
@@ -390,7 +418,8 @@ function App() {
               />
               <Panel position="top-right">
                 <div className="rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-2 text-xs text-slate-300">
-                  {edges.length} data flow connection(s)
+                  {edges.length} data flow(s) · {edges.filter((edge) => Boolean(edge.data?.crossesTrustBoundary)).length} trust-boundary crossing(s)
+                  <div className="mt-1 text-orange-400">Orange = crosses trust boundary</div>
                 </div>
               </Panel>
             </ReactFlow>
@@ -428,7 +457,7 @@ function App() {
                 </div>
                 <h3 className="mt-2 text-2xl font-bold">{result.application_name}</h3>
                 <p className="text-sm text-slate-400">
-                  {result.cloud_provider} · {result.total_threats} potential threats · {result.components_analyzed.length} components
+                  {result.cloud_provider} · {result.total_threats} potential threats · {result.components_analyzed} components · {result.data_flows_analyzed} data flows · {result.trust_boundary_crossings} trust-boundary crossings
                 </p>
               </div>
               <button

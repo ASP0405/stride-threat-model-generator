@@ -18,7 +18,7 @@ def analyze_components(components):
         for threat_data in STRIDE_KNOWLEDGE_BASE[component]:
             risk = calculate_risk(
                 threat_data["likelihood"],
-                threat_data["impact"]
+                threat_data["impact"],
             )
 
             findings.append({
@@ -27,8 +27,85 @@ def analyze_components(components):
                 "threat": threat_data["threat"],
                 "countermeasures": threat_data["countermeasures"],
                 "risk": risk,
-                "risk_rationale": threat_data["risk_rationale"]
+                "risk_rationale": threat_data["risk_rationale"],
             })
+
+    return findings
+
+
+def analyze_architecture(components, data_flows=None):
+    """Analyze components and data flows crossing trust boundaries."""
+    findings = analyze_components(components)
+
+    if data_flows is None:
+        data_flows = []
+
+    if not isinstance(data_flows, list):
+        raise ValueError("Data flows must be provided as a list.")
+
+    known_components = set(components)
+
+    for index, flow in enumerate(data_flows):
+        if not isinstance(flow, dict):
+            raise ValueError(f"Data flow {index} must be an object.")
+
+        source = flow.get("source")
+        target = flow.get("target")
+        crosses_boundary = flow.get("crosses_trust_boundary", False)
+
+        if not isinstance(source, str) or not isinstance(target, str):
+            raise ValueError(
+                f"Data flow {index} must have string source and target values."
+            )
+
+        if source not in known_components:
+            raise ValueError(
+                f"Data flow {index} references unknown source component: {source}"
+            )
+
+        if target not in known_components:
+            raise ValueError(
+                f"Data flow {index} references unknown target component: {target}"
+            )
+
+        if source == target:
+            raise ValueError(
+                f"Data flow {index} cannot connect a component to itself."
+            )
+
+        if not isinstance(crosses_boundary, bool):
+            raise ValueError(
+                f"Data flow {index} crosses_trust_boundary must be a boolean."
+            )
+
+        if not crosses_boundary:
+            continue
+
+        risk = calculate_risk(3, 4)
+
+        findings.append({
+            "finding_type": "data_flow",
+            "component": f"{source} -> {target}",
+            "source_component": source,
+            "target_component": target,
+            "stride_category": "Information Disclosure",
+            "threat": (
+                f"Sensitive data flowing from {source} to {target} "
+                "may be exposed while crossing a trust boundary."
+            ),
+            "countermeasures": [
+                "Encrypt data in transit using TLS.",
+                "Authenticate and authorize both sides of the connection.",
+                "Validate incoming data at the trust boundary.",
+                "Log and monitor sensitive cross-boundary data transfers.",
+            ],
+            "risk": risk,
+            "risk_rationale": (
+                "Crossing a trust boundary increases exposure to untrusted "
+                "systems. The likelihood and impact are illustrative estimates "
+                "that require architecture-specific review."
+            ),
+        })
 
     return findings
 
